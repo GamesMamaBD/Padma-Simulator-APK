@@ -1,0 +1,14 @@
+{
+  "name": "padma-simulator",
+  "version": "1.0.0",
+  "description": "Padma Simulator v1 - Bangladeshi River Boating Game",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "scripts": {
+    "build": "echo 'Static www/index.html ready'"
+  }
+}
