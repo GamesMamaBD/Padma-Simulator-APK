@@ -1,0 +1,10 @@
+{
+  "appId": "com.padmasimulator.app",
+  "appName": "Padma Simulator",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true
+  }
+}
