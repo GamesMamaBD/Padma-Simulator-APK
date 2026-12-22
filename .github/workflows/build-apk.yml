@@ -1,9 +1,9 @@
 name: Build Padma Simulator v1 APK
 
 on:
-  push:
-    branches: [ "main", "master" ]
   workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
   build-android:
@@ -16,71 +16,96 @@ jobs:
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: '20'
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: "temurin"
-          java-version: "17"
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Install Capacitor dependencies
-        run: npm install
+        run: |
+          if [ ! -f package.json ]; then
+            npm init -y
+          fi
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Prepare www directory & Capacitor config
+        run: |
+          mkdir -p www
+          if [ ! -f "www/index.html" ]; then
+            if [ -f "index.html" ]; then
+              cp index.html www/index.html
+            elif [ -f "padma-simulator.html" ]; then
+              cp padma-simulator.html www/index.html
+            else
+              HTML_FILE=$(ls *.html 2>/dev/null | head -n 1)
+              if [ -n "$HTML_FILE" ]; then
+                cp "$HTML_FILE" www/index.html
+              else
+                echo "Error: No HTML file found in repository!"
+                exit 1
+              fi
+            fi
+          fi
+          if [ ! -f capacitor.config.json ]; then
+            cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.padmasimulator.app",
+            "appName": "Padma Simulator",
+            "webDir": "www"
+          }
+          EOF
+          fi
 
       - name: Add Android platform & sync web assets
         run: |
-          if [ ! -d "android" ]; then npx cap add android; fi
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Inject permissions & fullscreen landscape mode into AndroidManifest.xml
         run: |
-          python3 - << 'EOF'
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          python3 - << 'PY'
           import re
           p = "android/app/src/main/AndroidManifest.xml"
-          with open(p, "r", encoding="utf-8") as f:
-              txt = f.read()
-
+          s = open(p, "r", encoding="utf-8").read()
           perms = [
-              '<uses-permission android:name="android.permission.INTERNET" />',
-              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
-              '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
-              '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
-              '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+              'android.permission.INTERNET',
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS',
           ]
+          inject = ""
           for perm in perms:
-              if perm not in txt:
-                  txt = txt.replace("<application", perm + "\n    <application", 1)
-
-          if "android:screenOrientation" not in txt:
-              txt = re.sub(
-                  r'(<activity[^>]*MainActivity"[^>]*)',
+              if perm not in s:
+                  inject += f'    <uses-permission android:name="{perm}" />\n'
+          if inject:
+              s = s.replace("<application", inject + "\n    <application", 1)
+          if 'android:screenOrientation=' not in s:
+              s = re.sub(
+                  r'(<activity[^>]*android:name="\.MainActivity")',
                   r'\1 android:screenOrientation="sensorLandscape"',
-                  txt,
+                  s,
                   count=1
               )
-
-          if "android:usesCleartextTraffic" not in txt:
-              txt = txt.replace(
-                  "<application",
-                  '<application android:usesCleartextTraffic="true"',
-                  1
-              )
-
-          with open(p, "w", encoding="utf-8") as f:
-              f.write(txt)
-          EOF
+          open(p, "w", encoding="utf-8").write(s)
+          PY
 
       - name: Build Debug APK
-        working-directory: android
         run: |
+          cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug
 
       - name: Rename APK to Padma-Simulator-v1.apk
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Padma-Simulator-v1.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Padma-Simulator-v1.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Padma-Simulator-v1-APK
+          name: Padma-Simulator-v1
           path: Padma-Simulator-v1.apk
